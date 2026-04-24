@@ -36,7 +36,7 @@ Two screens, one job — take a confused buyer from "I don't know what to buy" t
 
 **Backend pipeline:**
 
-- 100+ Indian cars loaded from CSV into in-memory SQLite at startup.
+- 100+ Indian cars loaded from CSV into in-memory SQLite at startup. This was a time-constraint decision — with more time, the real CarDekho dataset would have been used instead of a hand-curated CSV.
 - `/recommend` builds a parameterised SQL query from whichever filters the user set. If zero rows come back, a **relaxation chain** progressively drops filters (brand → fuel → use case → widen budget +50% → drop budget) until at least one car matches. The response carries a `match_quality` label.
 - `/summary` streams a Gemini-generated top-3 explanation via direct REST calls to `:streamGenerateContent?alt=sse`. No SDK, no LangChain.
 
@@ -97,5 +97,7 @@ In priority order:
 1. **Real images.** Either scrape cardekho.com or use `placehold.co` with the model name as a branded fallback so cards never look broken.
 2. **Comparison view.** Pick 2–3 cards from the results, get a side-by-side spec table.
 3. **Surface `match_quality` in the UI.** A small banner like *"We widened your search to include cars outside your brand preference"* when the relaxation chain kicks in.
-4. **Persistent SQLite + indexes.** Currently in-memory; on disk with indexes on the filter columns, scales to a million rows with zero code change elsewhere.
-5. **Real eval of summary quality.** Sweep different prompts and models (2.5-flash-lite vs 2.5-flash vs 2.5-pro), eyeball the outputs side-by-side instead of trusting the first one that worked.
+4. **Normalised persistent DB.** Move off `:memory:` to an on-disk, properly normalised schema — split `cars` into `brands`, `models`, `variants`, `specs`, `features`, etc., with foreign keys and indexes on filter columns. Scales to millions of rows with zero code change upstream.
+5. **User database with conversation history.** Persist users, their past searches, and the shortlists they picked. Feed this history back into the agent as context so follow-up sessions aren't cold starts ("last time you looked at petrol SUVs under ₹15L — still relevant?").
+6. **Agentic framework for plug-and-play models.** Replace the direct Gemini REST call with an abstraction layer (LangChain or CrewAI) so the LLM provider becomes a config switch — Gemini, GPT, Claude, or a local model should all work without touching `agent.py`. Also unlocks tool-calling, multi-step reasoning, and memory out of the box.
+7. **Real eval of summary quality.** Sweep different prompts and models (2.5-flash-lite vs 2.5-flash vs 2.5-pro, and cross-provider once the agentic layer is in), eyeball the outputs side-by-side instead of trusting the first one that worked.
